@@ -108,25 +108,39 @@ make go-test
 
 ### Consume released bindings
 
-One shared SDK version identifies the native archives and all three language bindings. Python keeps
-the import name `cleverbase`; the distribution names are Alkemio-owned:
+One shared SDK version identifies the native archives and all three language bindings. For Python
+and Node, set `release_version` to a version available in their package registries. Python keeps
+the import name `cleverbase`.
 
 ```bash
-pip install alkemio-cleverbase-sdk==0.3.3
-npm install @alkemio/cleverbase-sdk@0.3.3
+pip install "alkemio-cleverbase-sdk==$release_version"
+npm install "@alkemio/cleverbase-sdk@$release_version"
 ```
 
-The Go binding is a nested module. Its releases use tags such as `bindings/go/v0.3.3`, while Go
-consumers pin the module version normally:
+The current Go release with native assets is `v0.3.2`. Install the matching module and archive
+from an existing Go module. This example uses glibc Linux on amd64.
 
 ```bash
-go get github.com/alkem-io/cleverbase-sdk/bindings/go@latest
+(
+  set -eu
+  go get github.com/alkem-io/cleverbase-sdk/bindings/go@v0.3.2
+  archive=cleverbase-ffi-v0.3.2-linux-amd64.tar.gz
+  gh release download bindings/go/v0.3.2 --repo alkem-io/cleverbase-sdk \
+    --pattern "$archive" --pattern "$archive.sha256" --dir .cleverbase
+  (cd .cleverbase && sha256sum -c "$archive.sha256")
+  tar -xzf ".cleverbase/$archive" -C .cleverbase
+  CGO_LDFLAGS="-L$PWD/.cleverbase/lib" go build ./...
+)
 ```
 
-Go releases made by the bundled-library workflow include `libcleverbase_ffi.a` for glibc Linux,
-musl Linux, and macOS, each on amd64 and arm64. Build with cgo and a C compiler. Linux builds
-select glibc by default. On Alpine and other musl environments use `go build -tags musl ./...`.
-The GitHub Release also carries separate native archives and checksum files for consumers of the C ABI.
+Choose the archive for your OS, libc, and architecture. On macOS, verify it with `shasum -a 256 -c`
+in place of `sha256sum -c`.
+
+Once a bundled Go release is published, pin that release in `go get`. It includes
+`libcleverbase_ffi.a` for glibc Linux, musl Linux, and macOS, each on amd64 and arm64. Build with cgo
+and a C compiler. Linux builds select glibc by default. On Alpine and other musl environments use
+`go build -tags musl ./...`. The GitHub Release also carries separate archives and checksums for
+consumers of the C ABI.
 
 `SDK_VERSION` is the authoritative public version. Set it to an unused version and synchronize its
 manifest and lockfile copies before dispatching the **SDK release** workflow on the merged source
@@ -163,7 +177,7 @@ GitHub release becomes public only after all registries, provenance records, and
 verify. Running the native packaging contract locally on macOS requires GNU tar
 (`brew install gnu-tar`).
 
-#### v0.3.3 release notes
+#### Planned coordinated release
 
 - Makes the Python and Node bindings first-class published packages alongside Go and the native
   libraries, with one synchronized SDK version and one coordinated release.
@@ -174,9 +188,9 @@ verify. Running the native packaging contract locally on macOS requires GNU tar
 - Gates the public bindings at Python 97.51%, Go 97.3%, and the user-approved Node 93.47% measured
   boundary. Node's generated napi-rs registration/conversion locations execute outside the profiler;
   no source exclusions or remapping are used.
-- Publishes four Linux/macOS amd64/arm64 native archives, four Python `abi3` wheels plus an sdist,
-  and one npm tarball carrying the four native modules. The Linux Python wheels and Node modules
-  target glibc 2.28; macOS artifacts target 11.0.
+- Publishes six native archives for glibc Linux, musl Linux, and macOS on amd64 and arm64. It also
+  publishes four Python `abi3` wheels plus an sdist and one npm tarball with four native modules.
+  The Linux Python wheels and Node modules target glibc 2.28. macOS artifacts target 11.0.
 - Attests GitHub assets with GitHub build provenance, publishes PyPI registry attestations through
   trusted publishing, and publishes npm provenance through GitHub OIDC. The npm bootstrap token is
   used only for the first publication and is then revoked after the trusted publisher is configured.
