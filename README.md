@@ -128,10 +128,14 @@ musl Linux, and macOS, each on amd64 and arm64. Build with cgo and a C compiler.
 select glibc by default. On Alpine and other musl environments use `go build -tags musl ./...`.
 The GitHub Release also carries separate native archives and checksum files for consumers of the C ABI.
 
-`SDK_VERSION` is the authoritative public version. To publish, synchronize its manifest and lockfile
-copies, then dispatch the **SDK release** workflow on the merged source commit. Set `release_run_id`
-to the successful run ID and run this from a clean checkout of that same commit. The download goes
-into a temporary directory so the current bundle stays in place until the replacement verifies.
+`SDK_VERSION` is the authoritative public version. Set it to an unused version and synchronize its
+manifest and lockfile copies before dispatching the **SDK release** workflow on the merged source
+commit. Use v0.3.4 or later for the first bundled release because the Go checksum database already
+records v0.3.3 against the earlier module tree.
+
+Set `release_run_id` to the successful run ID and run this from a clean checkout of that same
+commit. The verification command requires `python3` to be Python 3.11 or newer. The temporary
+directory keeps the current bundle in place until the replacement verifies.
 
 ```bash
 (
