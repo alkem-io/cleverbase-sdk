@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/sdk-release.yml"
+      - ".github/workflows/native-musl.yml"
       - "SDK_VERSION"
       - "scripts/**"
       - "bindings/go/**"
@@ -301,9 +302,13 @@ jobs:
             dist/python/*
           if-no-files-found: error
 
+  build-native-musl:
+    needs: release-identity
+    uses: ./.github/workflows/native-musl.yml
+
   assemble:
     name: Assemble immutable SDK release
-    needs: [release-identity, quality, build-platform]
+    needs: [release-identity, quality, build-platform, build-native-musl]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -546,7 +551,8 @@ jobs:
         run: |
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --verify-tag --draft \
-              --title "$RELEASE_TAG" --generate-notes
+              --title "$RELEASE_TAG" --generate-notes \
+              --notes 'Linux musl static libraries are available for amd64 and arm64, each with a matching `.sha256` file.'
           fi
           is_draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)"
           remote_dir="$RUNNER_TEMP/github-release"

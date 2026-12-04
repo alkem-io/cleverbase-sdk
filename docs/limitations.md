@@ -35,9 +35,9 @@ independent OpenSSL validation. The items below are deliberately deferred, block
 
 ## Mechanical / not yet done
 
-- Windows and musl packaging remain outstanding. The coordinated release publishes native static
-  libraries, Python `abi3` wheels, and Node prebuilds for glibc Linux and macOS on amd64 and arm64,
-  plus a Python sdist and one four-platform npm tarball.
+- Windows packaging remains outstanding. The coordinated release builds native static libraries for
+  glibc Linux, musl Linux, and macOS on amd64 and arm64. Python `abi3` wheels and Node prebuilds
+  cover glibc Linux and macOS, with a Python sdist and one four-platform npm tarball.
 - Per-binding full-signature tests + cross-language parity harness (bindings are tested at the
   begin/resume protocol level today); language demos; API reference docs.
 - WASM surface (T020): **not required** — the frontend helper performs no crypto, so no in-browser

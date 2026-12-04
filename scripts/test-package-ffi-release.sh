@@ -18,20 +18,28 @@ test -f "$archive"
 test -f "$checksum"
 
 tar -tzf "$archive" | diff -u - <(printf '%s\n' LICENSE lib/libcleverbase_ffi.a)
-(
+verify_checksum() (
   cd "$output_dir"
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -c "$(basename "$checksum")"
+    sha256sum -c "$1"
   else
-    shasum -a 256 -c "$(basename "$checksum")"
+    shasum -a 256 -c "$1"
   fi
 )
+verify_checksum "$(basename "$checksum")"
 
 extract_dir="$work_dir/extract"
 mkdir -p "$extract_dir"
 tar -xzf "$archive" -C "$extract_dir"
 cmp "$fake_lib" "$extract_dir/lib/libcleverbase_ffi.a"
 cmp "$repo_root/LICENSE" "$extract_dir/LICENSE"
+
+for arch in amd64 arm64; do
+  musl="cleverbase-ffi-v0.1.0-linux-musl-$arch.tar.gz"
+  "$repo_root/scripts/package-ffi-release.sh" "0.1.0" "linux-musl" "$arch" "$fake_lib" "$output_dir"
+  tar -tzf "$output_dir/$musl" | diff -u - <(printf '%s\n' LICENSE lib/libcleverbase_ffi.a)
+  verify_checksum "$musl.sha256"
+done
 
 # Input mtimes and the wall clock must not affect the release bytes. Keep the first archive outside
 # output_dir because the packaging script intentionally replaces an artifact at the same coordinates.

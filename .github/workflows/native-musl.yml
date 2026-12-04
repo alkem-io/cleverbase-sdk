@@ -1,0 +1,50 @@
+name: Linux musl FFI
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test musl (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Build and link the native archive on Alpine
+        env:
+          RELEASE_ARCH: ${{ matrix.arch }}
+          RUST_TARGET: ${{ matrix.target }}
+          SOURCE_DATE_EPOCH: "946684800"
+        run: |
+          rust_version=$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' rust-toolchain.toml)
+          version=$(tr -d '[:space:]' < SDK_VERSION)
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e RELEASE_ARCH -e RUST_TARGET -e SOURCE_DATE_EPOCH -e "RELEASE_VERSION=$version" \
+            "rust:${rust_version}-alpine3.22" sh -euc '
+              apk add --no-cache bash build-base go tar
+              # The crate also emits a cdylib, which requires dynamic libc on musl.
+              RUSTFLAGS="-C target-feature=-crt-static" cargo build --locked --release -p cleverbase-ffi --target "$RUST_TARGET"
+              archive=$(scripts/package-ffi-release.sh "$RELEASE_VERSION" linux-musl "$RELEASE_ARCH" \
+                "target/$RUST_TARGET/release/libcleverbase_ffi.a" dist/native)
+              scripts/test-native-release-artifact.sh "$archive"
+            '
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sdk-platform-linux-musl-${{ matrix.arch }}
+          path: dist/native/*
+          if-no-files-found: error
