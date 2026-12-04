@@ -7,8 +7,13 @@
 package cleverbase
 
 /*
-// Build environments provide the library search directory through CGO_LDFLAGS. Keeping only the
-// library name here prevents checkout-local development paths from becoming consumer RUNPATHs.
+// Go identifies the OS and architecture. The musl build tag selects the Alpine ABI on Linux.
+#cgo linux,amd64,!musl LDFLAGS: -L${SRCDIR}/lib/linux-amd64
+#cgo linux,arm64,!musl LDFLAGS: -L${SRCDIR}/lib/linux-arm64
+#cgo linux,amd64,musl LDFLAGS: -L${SRCDIR}/lib/linux-musl-amd64
+#cgo linux,arm64,musl LDFLAGS: -L${SRCDIR}/lib/linux-musl-arm64
+#cgo darwin,amd64 LDFLAGS: -L${SRCDIR}/lib/darwin-amd64
+#cgo darwin,arm64 LDFLAGS: -L${SRCDIR}/lib/darwin-arm64
 #cgo LDFLAGS: -lcleverbase_ffi
 #cgo darwin LDFLAGS: -framework CoreFoundation
 #include <stdint.h>

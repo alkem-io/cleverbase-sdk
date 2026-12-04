@@ -120,30 +120,22 @@ The Go binding is a nested module. Its releases use tags such as `bindings/go/v0
 consumers pin the module version normally:
 
 ```bash
-go get github.com/alkem-io/cleverbase-sdk/bindings/go@v0.3.3
+go get github.com/alkem-io/cleverbase-sdk/bindings/go@latest
 ```
 
-The same GitHub Release contains `cleverbase-ffi-v0.3.3-<os>-<arch>.tar.gz` and a matching
-`.sha256` file for glibc Linux and Darwin, on amd64 and arm64. Releases built with musl support also
-include `cleverbase-ffi-v<version>-linux-musl-<arch>.tar.gz` and its `.sha256` file for Alpine and
-other musl environments. Download the pair for the target OS, libc, and architecture, verify
-the checksum before extraction, and point `CGO_LDFLAGS` at the extracted `lib` directory. For
-example:
-
-```bash
-gh release download bindings/go/v0.3.3 \
-  --repo alkem-io/cleverbase-sdk \
-  --pattern 'cleverbase-ffi-v0.3.3-linux-amd64*' --dir .cleverbase
-( cd .cleverbase && sha256sum -c cleverbase-ffi-v0.3.3-linux-amd64.tar.gz.sha256 )
-tar -xzf .cleverbase/cleverbase-ffi-v0.3.3-linux-amd64.tar.gz -C .cleverbase
-CGO_LDFLAGS="-L$PWD/.cleverbase/lib" go build ./...
-```
+Go releases made by the bundled-library workflow include `libcleverbase_ffi.a` for glibc Linux,
+musl Linux, and macOS, each on amd64 and arm64. Build with cgo and a C compiler. Linux builds
+select glibc by default. On Alpine and other musl environments use `go build -tags musl ./...`.
+The GitHub Release also carries separate native archives and checksum files for consumers of the C ABI.
 
 `SDK_VERSION` is the authoritative public version. To publish, synchronize its manifest and lockfile
-copies, then push the matching annotated tag, for example `bindings/go/v0.3.3`. The tag workflow
-builds once from that commit, tests the assembled native archives, Python wheels/sdist, and one
-four-platform npm tarball, and binds their digests to the tag and commit. It stages a draft GitHub
-release and publishes in deterministic GitHub → PyPI → npm order. A rerun may fill a missing
+copies, then dispatch the **SDK release** workflow on the merged source commit. Download
+`sdk-go-libraries` from the successful run into a clean checkout of that same commit with
+`gh run download <run-id> --name sdk-go-libraries`. Commit `bindings/go/lib` and push the matching
+signed, annotated tag on that release commit. The tag workflow verifies the library manifest and
+the source commit, packages those same static libraries, tests the assembled native archives,
+Python wheels/sdist, and one four-platform npm tarball, and binds their digests to the tag and commit.
+It stages a draft GitHub release and publishes in deterministic GitHub → PyPI → npm order. A rerun may fill a missing
 destination only when every already-published byte matches; any mismatch stops the release. The
 GitHub release becomes public only after all registries, provenance records, and clean installs
 verify. Running the native packaging contract locally on macOS requires GNU tar

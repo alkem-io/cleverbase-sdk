@@ -67,6 +67,9 @@ jobs:
               echo "::error::release tag does not peel to the workflow commit"
               exit 1
             }
+            source_commit=$(python3 scripts/go_release_libraries.py verify bindings/go/lib)
+            git merge-base --is-ancestor "$source_commit" "$RELEASE_COMMIT"
+            git diff --exit-code "$source_commit" "$RELEASE_COMMIT" -- . ':(exclude)bindings/go/lib'
           fi
           python3 scripts/sdk-version.py check --tag "$tag"
           if grep -Eq 'target/debug|-Wl,-rpath' bindings/go/cleverbase.go; then
@@ -223,10 +226,14 @@ jobs:
           RUST_TARGET: ${{ matrix.rust_target }}
           SOURCE_DATE_EPOCH: "946684800"
         run: |
-          cargo build --locked --release -p cleverbase-ffi --target "$RUST_TARGET"
+          library="target/$RUST_TARGET/release/libcleverbase_ffi.a"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            library="bindings/go/lib/$RELEASE_OS-$RELEASE_ARCH/libcleverbase_ffi.a"
+          else
+            cargo build --locked --release -p cleverbase-ffi --target "$RUST_TARGET"
+          fi
           scripts/package-ffi-release.sh \
-            "$RELEASE_VERSION" "$RELEASE_OS" "$RELEASE_ARCH" \
-            "target/$RUST_TARGET/release/libcleverbase_ffi.a" dist/native
+            "$RELEASE_VERSION" "$RELEASE_OS" "$RELEASE_ARCH" "$library" dist/native
       - name: Build Node native module
         env:
           RELEASE_OS: ${{ matrix.release_os }}
@@ -366,11 +373,19 @@ jobs:
             dist "$manifest" "$RELEASE_VERSION" "$RELEASE_TAG" "$RELEASE_COMMIT"
           python scripts/sdk_artifact_manifest.py verify \
             dist "$manifest" "$RELEASE_VERSION" "$RELEASE_TAG" "$RELEASE_COMMIT"
+          python scripts/go_release_libraries.py stage \
+            dist go-release/bindings/go/lib "$RELEASE_VERSION" "$RELEASE_COMMIT"
       - name: Upload immutable release set
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sdk-release
           path: dist/*
+          if-no-files-found: error
+      - name: Upload the Go release libraries
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sdk-go-libraries
+          path: go-release/
           if-no-files-found: error
 
   test-node-package:
@@ -486,6 +501,12 @@ jobs:
           - runner: ubuntu-24.04-arm
             release_os: linux
             release_arch: arm64
+          - runner: ubuntu-latest
+            release_os: linux-musl
+            release_arch: amd64
+          - runner: ubuntu-24.04-arm
+            release_os: linux-musl
+            release_arch: arm64
           - runner: macos-15-intel
             release_os: darwin
             release_arch: amd64
@@ -497,18 +518,37 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        if: matrix.release_os != 'linux-musl'
         with:
           go-version-file: bindings/go/go.mod
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        if: matrix.release_os != 'linux-musl'
         with:
           name: sdk-release
           path: dist
       - name: Link and test against the assembled native archive
+        if: matrix.release_os != 'linux-musl'
         env:
           RELEASE_VERSION: ${{ needs.release-identity.outputs.version }}
           RELEASE_OS: ${{ matrix.release_os }}
           RELEASE_ARCH: ${{ matrix.release_arch }}
         run: scripts/test-native-release-artifact.sh "dist/cleverbase-ffi-v${RELEASE_VERSION}-${RELEASE_OS}-${RELEASE_ARCH}.tar.gz"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: sdk-go-libraries
+          path: go-release
+      - name: Build and test a clean Go consumer
+        env:
+          PLATFORM: ${{ matrix.release_os }}-${{ matrix.release_arch }}
+        run: |
+          if [[ "$PLATFORM" == linux-musl-* ]]; then
+            docker run --rm -v "$PWD:/src:ro" -w /src -e PLATFORM alpine:3.22 sh -euc '
+              apk add --no-cache bash build-base ca-certificates git go
+              bash scripts/test-go-consumer.sh go-release/bindings/go/lib "$PLATFORM"
+            '
+          else
+            bash scripts/test-go-consumer.sh go-release/bindings/go/lib "$PLATFORM"
+          fi
 
   publish-github:
     name: Stage GitHub release
