@@ -136,7 +136,7 @@ from an existing Go module. This example uses glibc Linux on amd64.
 Choose the archive for your OS, libc, and architecture. On macOS, verify it with `shasum -a 256 -c`
 in place of `sha256sum -c`.
 
-Once a bundled Go release is published, pin that release in `go get`. It includes
+Once v0.3.5 is published, pin v0.3.5 or a later bundled version in `go get`. The Go module includes
 `libcleverbase_ffi.a` for glibc Linux, musl Linux, and macOS, each on amd64 and arm64. Build with cgo
 and a C compiler. Linux builds select glibc by default. On Alpine and other musl environments use
 `go build -tags musl ./...`. The GitHub Release also carries separate archives and checksums for
@@ -144,8 +144,13 @@ consumers of the C ABI.
 
 `SDK_VERSION` is the authoritative public version. Set it to an unused version and synchronize its
 manifest and lockfile copies before dispatching the **SDK release** workflow on the merged source
-commit. Use v0.3.4 or later for the first bundled release because the Go checksum database already
-records v0.3.3 against the earlier module tree.
+commit. The Go checksum database already records the published module contents of the two retracted
+versions. v0.3.3 lacks the bundled libraries, and Go 1.27 rejects the embedded LTO sections in
+v0.3.4's archives.
+
+Before a tag is created, the release workflow checks all six archives for LTO sections and runs
+`go get`, a cgo build and `VerifyPDF` from a fresh consumer module on Go 1.26 and 1.27. The musl
+jobs run on Alpine 3.24 with `-tags musl`.
 
 Set `release_run_id` to the successful run ID and run this from a clean checkout of that same
 commit. The verification command requires `python3` to be Python 3.11 or newer. The temporary
