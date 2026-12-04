@@ -28,19 +28,25 @@ jobs:
       - name: Build and link the native archive on Alpine
         env:
           RELEASE_ARCH: ${{ matrix.arch }}
+          RELEASE_FROM_TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/bindings/go/v') }}
           RUST_TARGET: ${{ matrix.target }}
           SOURCE_DATE_EPOCH: "946684800"
         run: |
           rust_version=$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' rust-toolchain.toml)
           version=$(tr -d '[:space:]' < SDK_VERSION)
           docker run --rm -v "$PWD:/src" -w /src \
-            -e RELEASE_ARCH -e RUST_TARGET -e SOURCE_DATE_EPOCH -e "RELEASE_VERSION=$version" \
+            -e RELEASE_ARCH -e RELEASE_FROM_TAG -e RUST_TARGET -e SOURCE_DATE_EPOCH -e "RELEASE_VERSION=$version" \
             "rust:${rust_version}-alpine3.22" sh -euc '
               apk add --no-cache bash build-base go tar
-              # The crate also emits a cdylib, which requires dynamic libc on musl.
-              RUSTFLAGS="-C target-feature=-crt-static" cargo build --locked --release -p cleverbase-ffi --target "$RUST_TARGET"
+              library="target/$RUST_TARGET/release/libcleverbase_ffi.a"
+              if [ "$RELEASE_FROM_TAG" = true ]; then
+                library="bindings/go/lib/linux-musl-$RELEASE_ARCH/libcleverbase_ffi.a"
+              else
+                # The crate also emits a cdylib, which requires dynamic libc on musl.
+                RUSTFLAGS="-C target-feature=-crt-static" cargo build --locked --release -p cleverbase-ffi --target "$RUST_TARGET"
+              fi
               archive=$(scripts/package-ffi-release.sh "$RELEASE_VERSION" linux-musl "$RELEASE_ARCH" \
-                "target/$RUST_TARGET/release/libcleverbase_ffi.a" dist/native)
+                "$library" dist/native)
               scripts/test-native-release-artifact.sh "$archive"
             '
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

@@ -108,48 +108,76 @@ make go-test
 
 ### Consume released bindings
 
-One shared SDK version identifies the native archives and all three language bindings. Python keeps
-the import name `cleverbase`; the distribution names are Alkemio-owned:
+One shared SDK version identifies the native archives and all three language bindings. For Python
+and Node, set `release_version` to a version available in their package registries. Python keeps
+the import name `cleverbase`.
 
 ```bash
-pip install alkemio-cleverbase-sdk==0.3.3
-npm install @alkemio/cleverbase-sdk@0.3.3
+pip install "alkemio-cleverbase-sdk==$release_version"
+npm install "@alkemio/cleverbase-sdk@$release_version"
 ```
 
-The Go binding is a nested module. Its releases use tags such as `bindings/go/v0.3.3`, while Go
-consumers pin the module version normally:
+The current Go release with native assets is `v0.3.2`. Install the matching module and archive
+from an existing Go module. This example uses glibc Linux on amd64.
 
 ```bash
-go get github.com/alkem-io/cleverbase-sdk/bindings/go@v0.3.3
+(
+  set -eu
+  go get github.com/alkem-io/cleverbase-sdk/bindings/go@v0.3.2
+  archive=cleverbase-ffi-v0.3.2-linux-amd64.tar.gz
+  gh release download bindings/go/v0.3.2 --repo alkem-io/cleverbase-sdk \
+    --pattern "$archive" --pattern "$archive.sha256" --dir .cleverbase
+  (cd .cleverbase && sha256sum -c "$archive.sha256")
+  tar -xzf ".cleverbase/$archive" -C .cleverbase
+  CGO_LDFLAGS="-L$PWD/.cleverbase/lib" go build ./...
+)
 ```
 
-The same GitHub Release contains `cleverbase-ffi-v0.3.3-<os>-<arch>.tar.gz` and a matching
-`.sha256` file for glibc Linux and Darwin, on amd64 and arm64. Releases built with musl support also
-include `cleverbase-ffi-v<version>-linux-musl-<arch>.tar.gz` and its `.sha256` file for Alpine and
-other musl environments. Download the pair for the target OS, libc, and architecture, verify
-the checksum before extraction, and point `CGO_LDFLAGS` at the extracted `lib` directory. For
-example:
+Choose the archive for your OS, libc, and architecture. On macOS, verify it with `shasum -a 256 -c`
+in place of `sha256sum -c`.
+
+Once a bundled Go release is published, pin that release in `go get`. It includes
+`libcleverbase_ffi.a` for glibc Linux, musl Linux, and macOS, each on amd64 and arm64. Build with cgo
+and a C compiler. Linux builds select glibc by default. On Alpine and other musl environments use
+`go build -tags musl ./...`. The GitHub Release also carries separate archives and checksums for
+consumers of the C ABI.
+
+`SDK_VERSION` is the authoritative public version. Set it to an unused version and synchronize its
+manifest and lockfile copies before dispatching the **SDK release** workflow on the merged source
+commit. Use v0.3.4 or later for the first bundled release because the Go checksum database already
+records v0.3.3 against the earlier module tree.
+
+Set `release_run_id` to the successful run ID and run this from a clean checkout of that same
+commit. The verification command requires `python3` to be Python 3.11 or newer. The temporary
+directory keeps the current bundle in place until the replacement verifies.
 
 ```bash
-gh release download bindings/go/v0.3.3 \
-  --repo alkem-io/cleverbase-sdk \
-  --pattern 'cleverbase-ffi-v0.3.3-linux-amd64*' --dir .cleverbase
-( cd .cleverbase && sha256sum -c cleverbase-ffi-v0.3.3-linux-amd64.tar.gz.sha256 )
-tar -xzf .cleverbase/cleverbase-ffi-v0.3.3-linux-amd64.tar.gz -C .cleverbase
-CGO_LDFLAGS="-L$PWD/.cleverbase/lib" go build ./...
+(
+  set -eu
+  bundle_dir=$(mktemp -d)
+  trap 'rm -r -- "$bundle_dir"' EXIT
+  gh run download "$release_run_id" --repo alkem-io/cleverbase-sdk \
+    --name sdk-go-libraries --dir "$bundle_dir"
+  bundle_lib="$bundle_dir/bindings/go/lib"
+  bundle_source=$(python3 scripts/go_release_libraries.py verify "$bundle_lib")
+  test "$bundle_source" = "$(git rev-parse HEAD)"
+  git rm -r --ignore-unmatch -- bindings/go/lib
+  mv "$bundle_lib" bindings/go/
+  git add -- bindings/go/lib
+)
 ```
 
-`SDK_VERSION` is the authoritative public version. To publish, synchronize its manifest and lockfile
-copies, then push the matching annotated tag, for example `bindings/go/v0.3.3`. The tag workflow
-builds once from that commit, tests the assembled native archives, Python wheels/sdist, and one
-four-platform npm tarball, and binds their digests to the tag and commit. It stages a draft GitHub
-release and publishes in deterministic GitHub → PyPI → npm order. A rerun may fill a missing
+Commit the staged libraries and push the matching signed, annotated tag on that release commit.
+The tag workflow verifies the library manifest and the source commit, packages those same static
+libraries, tests the assembled native archives,
+Python wheels/sdist, and one four-platform npm tarball, and binds their digests to the tag and commit.
+It stages a draft GitHub release and publishes in deterministic GitHub → PyPI → npm order. A rerun may fill a missing
 destination only when every already-published byte matches; any mismatch stops the release. The
 GitHub release becomes public only after all registries, provenance records, and clean installs
 verify. Running the native packaging contract locally on macOS requires GNU tar
 (`brew install gnu-tar`).
 
-#### v0.3.3 release notes
+#### Planned coordinated release
 
 - Makes the Python and Node bindings first-class published packages alongside Go and the native
   libraries, with one synchronized SDK version and one coordinated release.
@@ -160,9 +188,9 @@ verify. Running the native packaging contract locally on macOS requires GNU tar
 - Gates the public bindings at Python 97.51%, Go 97.3%, and the user-approved Node 93.47% measured
   boundary. Node's generated napi-rs registration/conversion locations execute outside the profiler;
   no source exclusions or remapping are used.
-- Publishes four Linux/macOS amd64/arm64 native archives, four Python `abi3` wheels plus an sdist,
-  and one npm tarball carrying the four native modules. The Linux Python wheels and Node modules
-  target glibc 2.28; macOS artifacts target 11.0.
+- Publishes six native archives for glibc Linux, musl Linux, and macOS on amd64 and arm64. It also
+  publishes four Python `abi3` wheels plus an sdist and one npm tarball with four native modules.
+  The Linux Python wheels and Node modules target glibc 2.28. macOS artifacts target 11.0.
 - Attests GitHub assets with GitHub build provenance, publishes PyPI registry attestations through
   trusted publishing, and publishes npm provenance through GitHub OIDC. The npm bootstrap token is
   used only for the first publication and is then revoked after the trusted publisher is configured.

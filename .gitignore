@@ -40,6 +40,7 @@ pkg/
 *.dylib
 *.so
 *.a
+!/bindings/go/lib/*/libcleverbase_ffi.a
 *.dll
 *.node
 
