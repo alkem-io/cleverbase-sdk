@@ -5,3 +5,5 @@ go 1.22
 require github.com/fxamacker/cbor/v2 v2.9.2
 
 require github.com/x448/float16 v0.8.4 // indirect
+
+retract v0.3.3 // The release was cancelled before its matching native libraries were published.
