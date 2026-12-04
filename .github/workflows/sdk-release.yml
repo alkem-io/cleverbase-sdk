@@ -157,7 +157,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          # Python 3.9 is not available on the Ubuntu 26.04 runner.
+          - runner: ubuntu-24.04
             rust_target: x86_64-unknown-linux-gnu
             release_os: linux
             release_arch: amd64
@@ -416,7 +417,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          - runner: ubuntu-24.04
             release_os: linux
             release_arch: amd64
             wheel_tag: cp39-abi3-manylinux_2_28_x86_64
@@ -452,7 +453,7 @@ jobs:
   test-python-sdist:
     name: Test Python sdist
     needs: [release-identity, assemble]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
