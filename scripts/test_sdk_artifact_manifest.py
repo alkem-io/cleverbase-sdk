@@ -25,6 +25,8 @@ def expected_artifact_names(version: str = VERSION) -> set[str]:
         for platform in (
             "linux-amd64",
             "linux-arm64",
+            "linux-musl-amd64",
+            "linux-musl-arm64",
             "darwin-amd64",
             "darwin-arm64",
         )

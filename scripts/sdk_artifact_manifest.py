@@ -16,6 +16,8 @@ ARGUMENT_COUNT = 7
 NATIVE_PLATFORMS = (
     "linux-amd64",
     "linux-arm64",
+    "linux-musl-amd64",
+    "linux-musl-arm64",
     "darwin-amd64",
     "darwin-arm64",
 )

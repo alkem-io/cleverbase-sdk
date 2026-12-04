@@ -124,7 +124,9 @@ go get github.com/alkem-io/cleverbase-sdk/bindings/go@v0.3.3
 ```
 
 The same GitHub Release contains `cleverbase-ffi-v0.3.3-<os>-<arch>.tar.gz` and a matching
-`.sha256` file for Linux and Darwin, on amd64 and arm64. Download the pair for the build host, verify
+`.sha256` file for glibc Linux and Darwin, on amd64 and arm64. Releases built with musl support also
+include `cleverbase-ffi-v<version>-linux-musl-<arch>.tar.gz` and its `.sha256` file for Alpine and
+other musl environments. Download the pair for the target OS, libc, and architecture, verify
 the checksum before extraction, and point `CGO_LDFLAGS` at the extracted `lib` directory. For
 example:
 

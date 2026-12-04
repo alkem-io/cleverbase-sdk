@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 <version> <linux|darwin> <amd64|arm64> <static-library> <output-directory>" >&2
+  echo "usage: $0 <version> <linux|linux-musl|darwin> <amd64|arm64> <static-library> <output-directory>" >&2
   exit 2
 }
 
@@ -22,7 +22,7 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
   exit 2
 fi
 case "$release_os" in
-  linux|darwin) ;;
+  linux|linux-musl|darwin) ;;
   *) echo "unsupported release OS: $release_os" >&2; exit 2 ;;
 esac
 case "$release_arch" in

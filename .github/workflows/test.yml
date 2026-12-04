@@ -18,6 +18,11 @@ permissions:
   contents: read
 
 jobs:
+  native-musl:
+    # SDK release dry-runs already run this job for PRs that affect the SDK.
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/native-musl.yml
+
   rust:
     name: Rust core + attestation + C ABI (test + coverage ≥95%)
     runs-on: ubuntu-latest

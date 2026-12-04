@@ -34,6 +34,7 @@ def test_release_workflow_has_one_build_test_publish_coordinator() -> None:
     for job in (
         "binding-coverage:",
         "build-platform:",
+        "build-native-musl:",
         "assemble:",
         "test-node-package:",
         "test-python-wheel:",
@@ -53,6 +54,22 @@ def test_release_workflow_has_one_build_test_publish_coordinator() -> None:
     assert "scripts/test-python-release-artifact.sh" in text
     assert "scripts/test-native-release-artifact.sh" in text
     assert "python -m pytest -q scripts/" in text
+
+
+def test_musl_archive_build_is_shared_and_required_for_release() -> None:
+    text = workflow_text()
+    caller = "uses: ./.github/workflows/native-musl.yml"
+    assert caller in job_text("build-native-musl", "assemble")
+    assert caller in (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
+    assert "needs: [release-identity, quality, build-platform, build-native-musl]" in text
+    native = (ROOT / ".github/workflows/native-musl.yml").read_text(encoding="utf-8")
+    assert "x86_64-unknown-linux-musl" in native
+    assert "aarch64-unknown-linux-musl" in native
+    assert "scripts/test-native-release-artifact.sh" in native
+    assert "name: sdk-platform-linux-musl-" in native
+    assert "path: dist/\n" in native
+    assert "--generate-notes" in text
+    assert "--notes 'Linux musl static libraries" in text
 
 
 def test_publish_jobs_are_tag_only_ordered_and_protected() -> None:
@@ -93,17 +110,20 @@ def test_complete_release_cryptographically_verifies_registry_attestations() -> 
 
 def test_external_actions_are_pinned_and_permissions_are_job_local() -> None:
     text = workflow_text()
+    native = (ROOT / ".github/workflows/native-musl.yml").read_text(encoding="utf-8")
 
-    assert re.search(r"^permissions:\n  contents: read$", text, re.MULTILINE)
-    action_lines = [
-        re.sub(r"^-\s+", "", line.strip())
-        for line in text.splitlines()
-        if re.match(r"^(?:-\s+)?uses:", line.strip())
-    ]
-    assert action_lines
-    assert len(action_lines) == text.count("uses:")
-    for line in action_lines:
-        assert re.fullmatch(r"uses: [^@\s]+@[0-9a-f]{40}(?:\s+#.*)?", line), line
+    for workflow in (text, native):
+        assert re.search(r"^permissions:\n  contents: read$", workflow, re.MULTILINE)
+        action_lines = [
+            re.sub(r"^-\s+", "", line.strip())
+            for line in workflow.splitlines()
+            if re.match(r"^(?:-\s+)?uses:", line.strip())
+        ]
+        assert action_lines
+        assert len(action_lines) == workflow.count("uses:")
+        for line in action_lines:
+            if line != "uses: ./.github/workflows/native-musl.yml":
+                assert re.fullmatch(r"uses: [^@\s]+@[0-9a-f]{40}(?:\s+#.*)?", line), line
 
 
 def test_python_artifact_tests_use_only_the_installed_distribution() -> None:
