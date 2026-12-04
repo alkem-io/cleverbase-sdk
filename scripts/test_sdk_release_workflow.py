@@ -67,6 +67,7 @@ def test_musl_archive_build_is_shared_and_required_for_release() -> None:
     assert "aarch64-unknown-linux-musl" in native
     assert "scripts/test-native-release-artifact.sh" in native
     assert "name: sdk-platform-linux-musl-" in native
+    assert "path: dist/\n" in native
     assert "--generate-notes" in text
     assert "--notes 'Linux musl static libraries" in text
 
