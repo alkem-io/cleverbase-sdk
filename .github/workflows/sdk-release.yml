@@ -317,7 +317,7 @@ jobs:
   assemble:
     name: Assemble immutable SDK release
     needs: [release-identity, quality, build-platform, build-native-musl]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -328,6 +328,8 @@ jobs:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: "24"
+      - name: Install LLVM archive tools
+        run: sudo apt-get install -y --no-install-recommends llvm-18
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: components
@@ -336,9 +338,14 @@ jobs:
       - name: Assemble final packages
         env:
           RELEASE_VERSION: ${{ needs.release-identity.outputs.version }}
+          SOURCE_DATE_EPOCH: "946684800"
         run: |
           mkdir -p dist
-          cp components/native/* dist/
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            cp components/native/* dist/
+          else
+            scripts/prepare-ffi-archives.sh components/native dist "$RELEASE_VERSION"
+          fi
           cp components/python/* dist/
           scripts/package-node-release.sh "$RELEASE_VERSION" components/node dist
           python -m pip install maturin==1.14.1
@@ -375,6 +382,7 @@ jobs:
             dist "$manifest" "$RELEASE_VERSION" "$RELEASE_TAG" "$RELEASE_COMMIT"
           python scripts/go_release_libraries.py stage \
             dist go-release/bindings/go/lib "$RELEASE_VERSION" "$RELEASE_COMMIT"
+          scripts/verify-ffi-sections.sh go-release/bindings/go/lib/*/libcleverbase_ffi.a
       - name: Upload immutable release set
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -520,7 +528,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         if: matrix.release_os != 'linux-musl'
         with:
-          go-version-file: bindings/go/go.mod
+          go-version: "1.27.4"
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         if: matrix.release_os != 'linux-musl'
         with:
@@ -541,13 +549,19 @@ jobs:
         env:
           PLATFORM: ${{ matrix.release_os }}-${{ matrix.release_arch }}
         run: |
+          git archive HEAD SDK_VERSION bindings/go > go-source.tar
           if [[ "$PLATFORM" == linux-musl-* ]]; then
-            docker run --rm -v "$PWD:/src:ro" -w /src -e PLATFORM alpine:3.22 sh -euc '
-              apk add --no-cache bash build-base ca-certificates git go
-              bash scripts/test-go-consumer.sh go-release/bindings/go/lib "$PLATFORM"
-            '
+            docker run --rm -v "$PWD:/src:ro" -w /src -e PLATFORM \
+              golang:1.26-alpine3.24 sh -euc '
+                apk add --no-cache bash build-base git
+                for toolchain in go1.26.4 go1.27.4; do
+                  GOTOOLCHAIN="$toolchain" bash scripts/test-go-consumer.sh go-source.tar go-release/bindings/go/lib "$PLATFORM"
+                done
+              '
           else
-            bash scripts/test-go-consumer.sh go-release/bindings/go/lib "$PLATFORM"
+            for toolchain in go1.26.4 go1.27.4; do
+              GOTOOLCHAIN="$toolchain" bash scripts/test-go-consumer.sh go-source.tar go-release/bindings/go/lib "$PLATFORM"
+            done
           fi
 
   publish-github:

@@ -1,6 +1,6 @@
 {
   "name": "@alkemio/cleverbase-sdk",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Cleverbase SDK — Node/TypeScript binding",
   "license": "EUPL-1.2",
   "repository": {

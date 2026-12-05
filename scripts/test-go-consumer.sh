@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-bundle="$(cd "$1" && pwd)"
-platform="$2"
+source_archive="$1"
+bundle="$(cd "$2" && pwd)"
+platform="$3"
 module=github.com/alkem-io/cleverbase-sdk/bindings/go
-version=v0.0.0-test
+# Resolve the selected compiler before isolating the consumer's module cache.
+go_root="$(go env GOROOT)"
+export PATH="$go_root/bin:$PATH" GOTOOLCHAIN=local
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-mkdir -p "$work/remote/bindings/go/lib" "$work/consumer"
-cp "$repo_root"/bindings/go/{*.go,go.mod,go.sum} "$work/remote/bindings/go/"
+mkdir -p "$work/remote" "$work/consumer"
+tar -xf "$source_archive" -C "$work/remote"
+version="v$(tr -d '[:space:]' < "$work/remote/SDK_VERSION")"
+mkdir -p "$work/remote/bindings/go/lib"
 cp -R "$bundle/." "$work/remote/bindings/go/lib/"
 git -C "$work/remote" init -q
 git -C "$work/remote" add .
@@ -18,11 +22,12 @@ git -C "$work/remote" -c user.email=ci@example.invalid -c user.name=CI commit -q
 git -C "$work/remote" tag "bindings/go/$version"
 
 cd "$work/consumer"
-export GOMODCACHE="$work/modcache" GOPRIVATE="$module" GOWORK=off GOFLAGS=-modcacherw CGO_ENABLED=1
+export GOMODCACHE="$work/modcache" GOPRIVATE="$module" GONOPROXY="$module" GOWORK=off GOFLAGS=-modcacherw CGO_ENABLED=1
 export GIT_CONFIG_COUNT=1 GIT_ALLOW_PROTOCOL=file:https
 export GIT_CONFIG_KEY_0="url.file://$work/remote.insteadOf"
 export GIT_CONFIG_VALUE_0="https://github.com/alkem-io/cleverbase-sdk"
 unset CGO_LDFLAGS CGO_LDFLAGS_ALLOW
+go version
 go mod init example.invalid/consumer
 go get "$module@$version"
 cat > main.go <<'EOF'
